@@ -458,6 +458,11 @@ def build_pinned_node_affinity(
     return affinity
 
 
+# Workload kinds a microservice can be deployed as. They share one template,
+# since a DaemonSet differs from a Deployment only in having no replicas.
+WORKLOAD_KINDS = ("Deployment", "DaemonSet")
+
+
 def build_pinned_deployment_name(msid: str, node_id: str) -> str:
     """Build the stable name used for a node-pinned Deployment."""
     return f"{_name_token(msid)}-pinned-{_name_token(node_id)}"
@@ -487,6 +492,7 @@ def _deployment_context(
 ) -> dict[str, Any]:
     version_name = _name_token(version)
     return {
+        "kind": "Deployment",
         "name": name,
         "version": version,
         "version_name": version_name,
@@ -773,6 +779,12 @@ def get_kubernetes_manifest(
         k3s_name = name.replace("_", "-")
         k3s_name_base = re.sub(rf"-{re.escape(version)}$", "", k3s_name)
 
+        kind = str(props.get("kind") or "Deployment")
+        if kind not in WORKLOAD_KINDS:
+            raise ValueError(
+                f"Microservice '{name}' has kind '{kind}', expected one of "
+                f"{', '.join(WORKLOAD_KINDS)}"
+            )
         replicas = int(props.get("replicas", 1))
         command = props.get("command", []) or []
         if isinstance(command, str):
@@ -917,6 +929,7 @@ def get_kubernetes_manifest(
                 volumes.append({"name": vm["name"], "emptyDir": {}})
 
         deployment_context = {
+            "kind": kind,
             "name": k3s_name_base,
             "version": version,
             "version_name": version_name,
