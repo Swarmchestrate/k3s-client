@@ -1,5 +1,5 @@
 apiVersion: apps/v1
-kind: Deployment
+kind: {{ kind }}
 metadata:
   name: {{ (name ~ '-' ~ version_name) | tojson }}
   labels:
@@ -7,7 +7,9 @@ metadata:
     version: {{ version | tojson }}
     service: {{ service_label | tojson }}
 spec:
+  {% if kind == "Deployment" %}
   replicas: {{ replicas }}
+  {% endif %}
   selector:
     matchLabels:
       app: {{ app_label | tojson }}
