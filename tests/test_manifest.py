@@ -188,6 +188,63 @@ node_templates:
     assert spec["enableServiceLinks"] is True
 
 
+def test_microservice_is_a_deployment_by_default():
+    tosca_content = """
+node_templates:
+  web:
+    type: tosca.nodes.Swarm.Microservice
+    properties:
+      image: nginx:latest
+      replicas: 3
+"""
+    with patch("k3s_client.utils.manifest.Sardou") as mock_sardou:
+        mock_sardou.return_value.get_affinity.return_value = {}
+        manifests = manifest_utils.get_kubernetes_manifest(tosca_content=tosca_content)
+
+    assert _deployment(manifests)["spec"]["replicas"] == 3
+
+
+def test_microservice_kind_daemonset_writes_a_daemonset_without_replicas():
+    tosca_content = """
+node_templates:
+  agent:
+    type: tosca.nodes.Swarm.Microservice
+    properties:
+      kind: DaemonSet
+      image: busybox:latest
+      replicas: 3
+"""
+    with patch("k3s_client.utils.manifest.Sardou") as mock_sardou:
+        mock_sardou.return_value.get_affinity.return_value = {}
+        manifests = manifest_utils.get_kubernetes_manifest(tosca_content=tosca_content)
+
+    kinds = [m.get("kind") for m in manifests]
+    assert "Deployment" not in kinds
+    daemonset = next(m for m in manifests if m.get("kind") == "DaemonSet")
+    assert daemonset["apiVersion"] == "apps/v1"
+    assert "replicas" not in daemonset["spec"]
+    pod_labels = daemonset["spec"]["template"]["metadata"]["labels"]
+    assert daemonset["spec"]["selector"]["matchLabels"] == pod_labels
+    assert _pod_spec(daemonset)["containers"][0]["image"] == "busybox:latest"
+
+
+def test_microservice_with_unsupported_kind_raises():
+    tosca_content = """
+node_templates:
+  db:
+    type: tosca.nodes.Swarm.Microservice
+    properties:
+      kind: StatefulSet
+      image: postgres:16
+"""
+    with (
+        patch("k3s_client.utils.manifest.Sardou") as mock_sardou,
+        pytest.raises(ValueError, match="has kind 'StatefulSet'"),
+    ):
+        mock_sardou.return_value.get_affinity.return_value = {}
+        manifest_utils.get_kubernetes_manifest(tosca_content=tosca_content)
+
+
 def test_container_omits_resources_by_default():
     tosca_content = """
 node_templates:

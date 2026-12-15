@@ -79,6 +79,8 @@ Deployment model: apply workloads with `apply_manifest`, manage runtime scaling/
 
 Runtime model: runtime operations update live cluster state and do not rewrite source YAML on disk. For Deployment-managed workloads, `create_pod(msid)` and `delete_pod(msid)` map to `+1` / `-1` scaling, `scale_to(msid, count)` sets exact replicas, and `migrate_pod(msid, podid, nodeid)` uses delete/recreate placement.
 
+Each microservice becomes a Deployment, or a DaemonSet when its `kind` property is `DaemonSet`. A DaemonSet runs one pod on every node its affinity allows, so the scaling and pinning operations above do not apply to it.
+
 Field managers are intentionally separated: `tosca-controller` for generated manifest apply and `swarm-optimiser` for runtime pinned deployment apply. This avoids runtime placement changes being overwritten by later manifest re-apply operations.
 
 ### Dry Run (All `ApplicationManager` Methods)
